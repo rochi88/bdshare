@@ -4,6 +4,7 @@ import pandas as pd
 from typing import Callable, Optional
 from bdshare.util import vars as vs
 from bdshare.util.helper import (
+    fetched,
     _fetch_table, _safe_num, _rows, _cells, BDShareError, deprecated, _to_frame, safe_get,
     _fetch_json, _fetch_json_pages, _date_range, _with_fallback, _SOURCE_ERRORS,
 )
@@ -253,6 +254,7 @@ def _historical_rows(start, end, code, retry_count, pause) -> list:
 # Public API  (canonical names as of v1.1.5)
 # ---------------------------------------------------------------------------
 
+@fetched
 def get_current_trade_data(
     symbol: Optional[str] = None,
     retry_count: int = 3,
@@ -274,6 +276,7 @@ def get_current_trade_data(
     return _to_frame(_filter_symbol(pd.DataFrame(rows), symbol), as_polars)
 
 
+@fetched
 def get_dsex_data(
     symbol: Optional[str] = None,
     retry_count: int = 3,
@@ -327,6 +330,7 @@ def get_dsex_data(
     return _to_frame(_filter_symbol(pd.DataFrame(rows), symbol), as_polars)
 
 
+@fetched
 def get_current_trading_code(retry_count: int = 3, pause: float = 0.2, as_polars: bool = False) -> pd.DataFrame:
     """
     Get the list of all currently traded stock symbols.
@@ -340,6 +344,7 @@ def get_current_trading_code(retry_count: int = 3, pause: float = 0.2, as_polars
     return _to_frame(pd.DataFrame(rows), as_polars)
 
 
+@fetched
 def get_historical_data(
     start: Optional[str] = None,
     end: Optional[str] = None,
@@ -364,6 +369,7 @@ def get_historical_data(
     return _to_frame(pd.DataFrame(rows).set_index("date").sort_index(ascending=False), as_polars)
 
 
+@fetched
 def get_basic_historical_data(
     start: Optional[str] = None,
     end: Optional[str] = None,
@@ -389,6 +395,7 @@ def get_basic_historical_data(
     return _to_frame(df.sort_index(ascending=True), as_polars)
 
 
+@fetched
 def get_close_price_data(
     start: Optional[str] = None,
     end: Optional[str] = None,
@@ -439,6 +446,7 @@ def get_close_price_data(
     return _to_frame(pd.DataFrame(rows).set_index("date").sort_index(ascending=False), as_polars)
 
 
+@fetched
 def get_last_trade_price_data(retry_count: int = 3, pause: float = 0.2, as_polars: bool = False) -> pd.DataFrame:
     """
     Get the last trade price of every main-board instrument.
@@ -493,6 +501,7 @@ def _parse_quotes(text: str) -> list:
 # ---------------------------------------------------------------------------
 
 @deprecated("Use get_historical_data() instead.")
+@fetched
 def get_hist_data(
     start=None, end=None, code="All Instrument",
     retry_count=3, pause=0.2, as_polars: bool = False,
@@ -502,6 +511,7 @@ def get_hist_data(
 
 
 @deprecated("Use get_basic_historical_data() instead.")
+@fetched
 def get_basic_hist_data(
     start=None, end=None, code="All Instrument",
     index=None, retry_count=3, pause=0.2, as_polars: bool = False,

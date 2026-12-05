@@ -540,3 +540,151 @@ class TestLiveCompanyDetails(unittest.TestCase):
     def test_unknown_company(self):
         with self.assertRaises(BDShareError):
             bdshare.get_company_details("NOSUCHCO")
+
+
+class TestAccessDenied(unittest.TestCase):
+    """A refusal is raised at once as BDShareAccessDenied, never retried."""
+
+    def _response(self, status, text=""):
+        r = mock.Mock()
+        r.status_code = status
+        r.text = text
+        return r
+
+    def test_403_is_not_retried_and_says_why(self):
+        body = "Forbidden: automated access to this site is not permitted."
+        with mock.patch.object(helper._session, "request",
+                               return_value=self._response(403, body)) as req, \
+             mock.patch.object(helper.time, "sleep") as sleep:
+            with self.assertRaises(helper.BDShareAccessDenied) as ctx:
+                helper.safe_get("https://dse.com.bd/x", retries=3)
+        self.assertEqual(req.call_count, 1)
+        sleep.assert_not_called()
+        self.assertEqual(ctx.exception.status, 403)
+        self.assertEqual(ctx.exception.url, "https://dse.com.bd/x")
+        self.assertIn("automated access", str(ctx.exception))
+
+    def test_is_a_bdshare_error(self):
+        self.assertTrue(issubclass(helper.BDShareAccessDenied, BDShareError))
+        self.assertIs(bdshare.BDShareAccessDenied, helper.BDShareAccessDenied)
+
+    def test_401_and_451_are_refusals_too(self):
+        for status in (401, 451):
+            with mock.patch.object(helper._session, "request",
+                                   return_value=self._response(status)) as req:
+                with self.assertRaises(helper.BDShareAccessDenied):
+                    helper.safe_get("https://dse.com.bd/x", retries=3)
+            self.assertEqual(req.call_count, 1)
+
+    def test_refusal_is_still_logged_for_block_detectors(self):
+        with mock.patch.object(helper._session, "request",
+                               return_value=self._response(403)), \
+             self.assertLogs("bdshare.util.helper", "WARNING") as logs:
+            with self.assertRaises(helper.BDShareAccessDenied):
+                helper.safe_get("https://dse.com.bd/x")
+        self.assertTrue(any("HTTP 403" in line for line in logs.output))
+
+    def test_server_errors_are_still_retried(self):
+        ok = self._response(200, "fine")
+        with mock.patch.object(helper._session, "request",
+                               side_effect=[self._response(503), ok]) as req, \
+             mock.patch.object(helper.time, "sleep"):
+            self.assertIs(helper.safe_get("https://dse.com.bd/x", retries=3), ok)
+        self.assertEqual(req.call_count, 2)
+
+
+class TestFetchedAt(unittest.TestCase):
+    """Results are stamped with when their data was fetched."""
+
+    def _ok(self, text="ok"):
+        r = mock.Mock()
+        r.status_code = 200
+        r.text = text
+        return r
+
+    def test_result_is_stamped_with_fetch_time_and_source(self):
+        @helper.fetched
+        def get_thing():
+            helper.safe_get("https://example.test/a")
+            return pd.DataFrame({"x": [1]})
+
+        before = helper.datetime.now(helper.timezone.utc)
+        with mock.patch.object(helper._session, "request", return_value=self._ok()):
+            df = get_thing()
+        after = helper.datetime.now(helper.timezone.utc)
+        self.assertTrue(before <= bdshare.fetched_at(df) <= after)
+        self.assertEqual(df.attrs["sources"], ["https://example.test/a"])
+
+    def test_earliest_response_wins(self):
+        times = iter([
+            helper.datetime(2026, 12, 1, 8, 0, tzinfo=helper.timezone.utc),
+            helper.datetime(2026, 12, 1, 9, 0, tzinfo=helper.timezone.utc),
+        ])
+
+        @helper.fetched
+        def get_two():
+            helper.safe_get("https://example.test/late")
+            helper.safe_get("https://example.test/early")
+            return pd.DataFrame({"x": [1]})
+
+        real_dt = helper.datetime
+
+        class FakeDT(real_dt):
+            @classmethod
+            def now(cls, tz=None):
+                return next(times)
+
+        with mock.patch.object(helper._session, "request", return_value=self._ok()), \
+             mock.patch.object(helper, "datetime", FakeDT):
+            df = get_two()
+        self.assertEqual(bdshare.fetched_at(df),
+                         real_dt(2026, 12, 1, 8, 0, tzinfo=helper.timezone.utc))
+
+    def test_fetches_in_pool_threads_are_recorded(self):
+        @helper.fetched
+        def get_many():
+            helper._parallel_map(
+                lambda u: helper.safe_get(u),
+                [f"https://example.test/{i}" for i in range(5)],
+            )
+            return pd.DataFrame({"x": [1]})
+
+        with mock.patch.object(helper._session, "request", return_value=self._ok()):
+            df = get_many()
+        self.assertEqual(len(df.attrs["sources"]), 5)
+
+    def test_nested_public_calls_pass_fetches_up(self):
+        @helper.fetched
+        def inner():
+            helper.safe_get("https://example.test/inner")
+            return pd.DataFrame({"x": [1]})
+
+        @helper.fetched
+        def outer():
+            return inner().copy()
+
+        with mock.patch.object(helper._session, "request", return_value=self._ok()):
+            df = outer()
+        self.assertEqual(df.attrs["sources"], ["https://example.test/inner"])
+
+    def test_dict_and_list_results(self):
+        @helper.fetched
+        def get_parts():
+            helper.safe_get("https://example.test/a")
+            return {"name": "GP", "table": pd.DataFrame({"x": [1]})}
+
+        with mock.patch.object(helper._session, "request", return_value=self._ok()):
+            d = get_parts()
+        self.assertIsNotNone(bdshare.fetched_at(d))
+        self.assertIsNotNone(bdshare.fetched_at([d["table"]]))
+
+    def test_unfetched_or_unknown_results_have_no_time(self):
+        self.assertIsNone(bdshare.fetched_at(pd.DataFrame()))
+        self.assertIsNone(bdshare.fetched_at("open"))
+        self.assertIsNone(bdshare.fetched_at({"name": "GP"}))
+
+    def test_public_functions_are_wrapped(self):
+        for fn in (bdshare.get_current_trade_data, bdshare.get_historical_data,
+                   bdshare.get_company_details, bdshare.get_latest_pe,
+                   bdshare.get_all_news, bdshare.get_market_info):
+            self.assertTrue(hasattr(fn, "__wrapped__"), fn.__name__)

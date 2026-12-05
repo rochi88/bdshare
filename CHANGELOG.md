@@ -6,6 +6,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
+## [1.3.0] - 2026-12-05
+
+### Added
+- `fetched_at(result)`: when the data in a result was fetched, as a UTC `datetime`. Every public data function stamps its pandas results (`df.attrs["fetched_at"]`, plus the URLs in `df.attrs["sources"]`) with the time of the earliest response they were built from, including fetches made in parallel. It's the time bdshare received the data, not when DSE produced it. Polars results and plain values carry no time.
+- `BDShareAccessDenied`, a subclass of `BDShareError`, raised when a site answers HTTP 401, 403 or 451. It carries `status`, `url` and the start of the response `body`, so callers can tell a refusal (for example dse.com.bd's "automated access to this site is not permitted") from a network fault or an outage. Existing `except BDShareError` handlers still catch it.
+
+### Changed
+- A 401, 403 or 451 response is no longer retried. Before, every refusal was requested three times with back-off and then reported as `Last error: None`. The `HTTP 403 from ...` warning is still logged once, so log-based block detectors keep working.
+- With `BDSHARE_SOURCE=auto`, a refusal from dsebd.org still falls back to the legacy site, as any other dsebd.org failure does.
+
 ## [1.2.10] - 2026-11-20
 
 ### Changed

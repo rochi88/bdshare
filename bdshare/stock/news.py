@@ -7,6 +7,7 @@ import pandas as pd
 from typing import Optional
 from bdshare.util import vars as vs
 from bdshare.util.helper import (
+    fetched,
     _fetch_table, _parse_html, _find, _first, _rows, _cells,
     safe_post, safe_get, BDShareError, _to_frame,
     _fetch_json, _fetch_json_range, _date_range, _with_fallback, deprecated,
@@ -102,6 +103,7 @@ def _news_rows_new(
 
 @deprecated("The legacy AGM page has not been updated since 2020. "
             "Use get_dividend_declarations() instead.")
+@fetched
 def get_agm_news(retry_count: int = 3, pause: float = 0.2, as_polars: bool = False) -> pd.DataFrame:
     """Get AGM / dividend declarations from the legacy site's AGM page.
 
@@ -138,6 +140,7 @@ def get_agm_news(retry_count: int = 3, pause: float = 0.2, as_polars: bool = Fal
     return _to_frame(pd.DataFrame(rows), as_polars)
 
 
+@fetched
 def get_all_news(
     start: Optional[str] = None,
     end: Optional[str] = None,
@@ -217,6 +220,7 @@ def _parse_news_rows(table, code_key: str = "code") -> list:
     return rows
 
 
+@fetched
 def get_corporate_announcements(
     code: Optional[str] = None,
     retry_count: int = 3,
@@ -238,6 +242,7 @@ def get_corporate_announcements(
     return _to_frame(pd.DataFrame(rows), as_polars)
 
 
+@fetched
 def get_price_sensitive_news(
     code: Optional[str] = None,
     retry_count: int = 3,
@@ -269,6 +274,7 @@ def get_price_sensitive_news(
 _NEWS_ARCHIVE_DAYS = 7
 
 
+@fetched
 def get_today_news(retry_count: int = 3, pause: float = 0.2, as_polars: bool = False) -> pd.DataFrame:
     """Get today's DSE news.
 
@@ -286,6 +292,7 @@ def get_today_news(retry_count: int = 3, pause: float = 0.2, as_polars: bool = F
     return _to_frame(pd.DataFrame(rows), as_polars)
 
 
+@fetched
 def get_news_archive_7days(retry_count: int = 3, pause: float = 0.2, as_polars: bool = False) -> pd.DataFrame:
     """Get DSE news from the last 7 days.
 
@@ -386,6 +393,7 @@ def _parse_dividend_declarations(rows: list) -> list:
     return out
 
 
+@fetched
 def get_dividend_declarations(
     start: Optional[str] = None,
     end: Optional[str] = None,
@@ -423,6 +431,7 @@ def get_dividend_declarations(
 
 
 # Unified dispatcher (matches __init__.py import)
+@fetched
 def get_news(
     news_type: str = "all",
     code: Optional[str] = None,

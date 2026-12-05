@@ -56,7 +56,7 @@ from bdshare.util import (
     configure_proxy,
 )
 from bdshare.util.cache import _TTLCache
-from bdshare.util.helper import deprecated, BDShareError
+from bdshare.util.helper import deprecated, BDShareError, BDShareAccessDenied, fetched_at
 
 # ---------------------------------------------------------------------------
 # Type aliases
@@ -354,6 +354,8 @@ __all__ = [
     # Core client
     "BDShare",
     "BDShareError",
+    "BDShareAccessDenied",
+    "fetched_at",
 
     # Trading — canonical public names
     "get_current_trade_data",

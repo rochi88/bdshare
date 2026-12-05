@@ -7,6 +7,7 @@ from typing import Any, Optional
 from urllib.parse import quote
 from bdshare.util import vars as vs
 from bdshare.util.helper import (
+    fetched,
     _fetch_table, _safe_num, _parse_html, _find, _find_all, _first, _rows, _cells,
     safe_get, safe_post,
     BDShareError, _session, deprecated,
@@ -93,6 +94,7 @@ def _price_rows_new(retry_count: int, pause: float) -> list:
 # ---------------------------------------------------------------------------
 # Public API
 # ---------------------------------------------------------------------------
+@fetched
 def get_market_status(retry_count: int = 3, pause: float = 0.2) -> str:
     """Get current market status (Open, Closed, Holiday, etc.)."""
     def legacy():
@@ -123,6 +125,7 @@ def get_market_status(retry_count: int = 3, pause: float = 0.2) -> str:
     return _with_fallback(legacy, new, "Market status")
 
 
+@fetched
 def get_market_info(retry_count: int = 3, pause: float = 0.2, as_polars: bool = False) -> pd.DataFrame:
     """Get current market summary (indices, volumes, market cap).
 
@@ -172,6 +175,7 @@ def get_market_info(retry_count: int = 3, pause: float = 0.2, as_polars: bool = 
 
 @deprecated("It reads the legacy site's company page. "
             "Use get_company_details() for the current site's company data.")
+@fetched
 def get_company_info(symbol: str, retry_count: int = 3, pause: float = 0.2, as_polars: bool = False) -> list:
     """
     Get company information tables for a given symbol from the legacy site.
@@ -221,6 +225,7 @@ def _tabulate(value: Any, as_polars: bool) -> Any:
     return value
 
 
+@fetched
 def get_company_details(symbol: str, retry_count: int = 3, pause: float = 0.2, as_polars: bool = False) -> dict:
     """
     Get a company's details from the current DSE site.
@@ -255,6 +260,7 @@ def get_company_details(symbol: str, retry_count: int = 3, pause: float = 0.2, a
             if k not in _COMPANY_DETAILS_DROP}
 
 
+@fetched
 def get_latest_pe(retry_count: int = 3, pause: float = 0.2, as_polars: bool = False) -> pd.DataFrame:
     """Get latest P/E ratios for all listed companies.
 
@@ -289,6 +295,7 @@ def get_latest_pe(retry_count: int = 3, pause: float = 0.2, as_polars: bool = Fa
     return _to_frame(pd.DataFrame(rows), as_polars)
 
 
+@fetched
 def get_market_info_more_data(
     start: Optional[str] = None,
     end: Optional[str] = None,
@@ -383,6 +390,7 @@ def get_market_info_more_data(
     return _to_frame(df.sort_index(ascending=True), as_polars)
 
 
+@fetched
 def get_market_depth_data(symbol: str, retry_count: int = 3, pause: float = 0.2, as_polars: bool = False) -> pd.DataFrame:
     """Get market depth (order book) for a specific symbol.
 
@@ -435,6 +443,7 @@ def get_market_depth_data(symbol: str, retry_count: int = 3, pause: float = 0.2,
     return _to_frame(pd.DataFrame(result), as_polars)
 
 
+@fetched
 def get_top_ten_gainers_losers(limit: int = 10, retry_count: int = 3, pause: float = 0.2, as_polars: bool = False) -> pd.DataFrame:
     """Get top ten gainers and losers.
 
@@ -487,6 +496,7 @@ def get_top_ten_gainers_losers(limit: int = 10, retry_count: int = 3, pause: flo
         raise BDShareError("No top gainers/losers data found.")
     return _to_frame(pd.DataFrame(rows), as_polars)
 
+@fetched
 def get_top_twenty_shares(limit: int = 20, retry_count: int = 3, pause: float = 0.2, as_polars: bool = False) -> pd.DataFrame:
     """Get top twenty shares by volume.
 
@@ -545,11 +555,13 @@ def get_top_twenty_shares(limit: int = 20, retry_count: int = 3, pause: float = 
 # ---------------------------------------------------------------------------
 
 @deprecated("Use get_market_info() instead.")
+@fetched
 def get_market_inf(retry_count: int = 3, pause: float = 0.2, as_polars: bool = False) -> pd.DataFrame:
     return get_market_info(retry_count=retry_count, pause=pause, as_polars=as_polars)
 
 
 @deprecated("Use get_market_info_more_data() instead.")
+@fetched
 def get_market_inf_more_data(
     start=None, end=None, index=None, retry_count=3, pause=0.2, as_polars: bool = False,
 ) -> pd.DataFrame:
@@ -558,5 +570,6 @@ def get_market_inf_more_data(
 
 
 @deprecated("Use get_company_details() instead.")
+@fetched
 def get_company_inf(symbol: str, retry_count: int = 3, pause: float = 0.2, as_polars: bool = False) -> list:
     return get_company_info.__wrapped__(symbol, retry_count=retry_count, pause=pause, as_polars=as_polars)

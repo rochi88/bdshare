@@ -333,6 +333,47 @@ Common causes of `BDShareError`:
 - Table structure changed on the DSE page (report as a bug)
 - Network timeout
 
+### Refused requests
+
+When a site refuses a request (HTTP 401, 403 or 451), bdshare raises
+`BDShareAccessDenied`, a subclass of `BDShareError`, straight away instead of
+retrying. It carries `status`, `url` and the start of the site's answer:
+
+```python
+from bdshare import get_company_details, BDShareAccessDenied
+
+try:
+    d = get_company_details('GP')
+except BDShareAccessDenied as e:
+    print(e.status, e.url, e.body)  # 403 https://dse.com.bd/company/GP Forbidden: ...
+```
+
+## Data Age
+
+Every pandas result records when its data was fetched. Check it before
+acting on the data:
+
+```python
+from datetime import datetime, timedelta, timezone
+from bdshare import get_current_trade_data, fetched_at
+
+df = get_current_trade_data()
+age = datetime.now(timezone.utc) - fetched_at(df)
+if age > timedelta(minutes=2):
+    raise RuntimeError(f"prices are {age} old")
+```
+
+- `fetched_at(result)` returns a UTC `datetime`, or `None` when there is no
+  time. That happens for polars results, plain values such as
+  `get_market_status()`, and pandas objects made by operations that drop
+  `.attrs`.
+- It is the time of the *earliest* response the result was built from. The
+  URLs are in `df.attrs["sources"]`.
+- It is when bdshare received the data, **not** when DSE produced it. A page
+  DSE has not updated (a holiday, a stalled feed) still gets a fresh time, so
+  also check the data's own dates.
+- Results cached by the `BDShare` client keep their original fetch time.
+
 ---
 
 ## Deprecated Functions
