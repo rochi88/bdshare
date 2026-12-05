@@ -6,6 +6,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
+## [Unreleased]
+
+### Fixed
+- The `BDShare` client's response cache never stored anything: an empty cache counted as false, so every `use_cache=True` call fetched again. Results are now cached, and a cached pandas result is returned without the `ValueError` its truth value would have raised.
+
+### Changed
+- CI runs the offline tests only (`BDSHARE_SKIP_LIVE=1`) on Python 3.9, 3.11, 3.12 and 3.13; live DSE tests run when the workflow is started by hand. Every test that calls DSE now honours `BDSHARE_SKIP_LIVE`. PyPy is no longer tested: bdshare never declared support for it, and lxml and pandas don't build or import reliably there.
+- The README states the real minimum, Python 3.9 (it said 3.7).
+
 ## [1.3.0] - 2026-12-05
 
 ### Added

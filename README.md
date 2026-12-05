@@ -40,7 +40,7 @@
 
 ## Installation
 
-**Requirements:** Python 3.7+
+**Requirements:** Python 3.9+
 
 ```bash
 pip install bdshare

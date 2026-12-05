@@ -4,12 +4,14 @@ Created on 2021-May-28
 @author: Raisul Islam
 Comprehensive tests for BDShare core trading and market data functions
 '''
+import os
 import unittest
 import datetime as dt
 import pandas as pd
 from bdshare import get_dsex_data, get_current_trade_data, get_basic_historical_data, get_market_inf_more_data
 
 
+@unittest.skipIf(os.environ.get("BDSHARE_SKIP_LIVE"), "live network tests disabled")
 class TestTradingDataFunctions(unittest.TestCase):
     """
     Test suite for BDShare core trading and market data functions
