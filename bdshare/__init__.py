@@ -155,12 +155,12 @@ class BDShare:
     # -- Cache helpers -------------------------------------------------------
 
     def _get_cache(self, key: str) -> Optional[Any]:
-        if self.cache_enabled and self._store:
+        if self.cache_enabled and self._store is not None:
             return self._store.get(key)
         return None
 
     def _set_cache(self, key: str, data: Any, ttl: int = 300) -> None:
-        if self.cache_enabled and self._store:
+        if self.cache_enabled and self._store is not None:
             self._store.set(key, data, ttl=ttl)
 
     # -- Market data ---------------------------------------------------------
@@ -169,7 +169,7 @@ class BDShare:
     def get_market_summary(self, use_cache: bool = True) -> MarketData:
         """Current market summary (indices, volume, market cap)."""
         key = "market_summary"
-        if use_cache and (hit := self._get_cache(key)):
+        if use_cache and (hit := self._get_cache(key)) is not None:
             return hit
         data = get_market_info()
         self._set_cache(key, data, ttl=60)
@@ -182,7 +182,7 @@ class BDShare:
         """Company tables from the legacy site (deprecated: use get_company_details())."""
         _validate_symbol(symbol)
         key = f"company_profile:{symbol.upper()}"
-        if use_cache and (hit := self._get_cache(key)):
+        if use_cache and (hit := self._get_cache(key)) is not None:
             return hit
         data = get_company_info.__wrapped__(symbol)
         self._set_cache(key, data, ttl=3600)
@@ -193,7 +193,7 @@ class BDShare:
         """Company details from the current DSE site (see get_company_details())."""
         _validate_symbol(symbol)
         key = f"company_details:{symbol.upper()}"
-        if use_cache and (hit := self._get_cache(key)):
+        if use_cache and (hit := self._get_cache(key)) is not None:
             return hit
         data = get_company_details(symbol)
         self._set_cache(key, data, ttl=3600)
@@ -203,7 +203,7 @@ class BDShare:
     def get_latest_pe_ratios(self, use_cache: bool = True) -> Dict[str, float]:
         """Latest P/E ratios for all companies."""
         key = "pe_ratios"
-        if use_cache and (hit := self._get_cache(key)):
+        if use_cache and (hit := self._get_cache(key)) is not None:
             return hit
         data = get_latest_pe()
         self._set_cache(key, data, ttl=3600)
@@ -213,7 +213,7 @@ class BDShare:
     def get_top_movers(self, limit: int = 10, use_cache: bool = True):
         """Top gainers and losers."""
         key = f"top_movers:{limit}"
-        if use_cache and (hit := self._get_cache(key)):
+        if use_cache and (hit := self._get_cache(key)) is not None:
             return hit
         data = get_top_ten_gainers_losers(limit)
         self._set_cache(key, data, ttl=300)
@@ -233,7 +233,7 @@ class BDShare:
         _validate_symbol(symbol)
         _validate_date_range(start_date, end_date)
         key = f"hist:{symbol}:{start_date}:{end_date}"
-        if use_cache and (hit := self._get_cache(key)):
+        if use_cache and (hit := self._get_cache(key)) is not None:
             return hit
         data = get_historical_data(start=start_date, end=end_date, code=symbol)
         if use_cache:
@@ -244,7 +244,7 @@ class BDShare:
     def get_current_trades(self, symbol: Optional[str] = None, use_cache: bool = True):
         """Live trade data (last prices)."""
         key = f"current_trades:{symbol or 'all'}"
-        if use_cache and (hit := self._get_cache(key)):
+        if use_cache and (hit := self._get_cache(key)) is not None:
             return hit
         data = get_current_trade_data(symbol)
         self._set_cache(key, data, ttl=30)
@@ -254,7 +254,7 @@ class BDShare:
     def get_dsex_index(self, symbol: Optional[str] = None, use_cache: bool = True):
         """DSEX index data."""
         key = f"dsex_index:{symbol or 'all'}"
-        if use_cache and (hit := self._get_cache(key)):
+        if use_cache and (hit := self._get_cache(key)) is not None:
             return hit
         data = get_dsex_data(symbol)
         self._set_cache(key, data, ttl=60)
@@ -264,7 +264,7 @@ class BDShare:
     def get_trading_codes(self, use_cache: bool = True):
         """All current trading codes."""
         key = "trading_codes"
-        if use_cache and (hit := self._get_cache(key)):
+        if use_cache and (hit := self._get_cache(key)) is not None:
             return hit
         data = get_current_trading_code()
         self._set_cache(key, data, ttl=86400)
@@ -282,7 +282,7 @@ class BDShare:
     ):
         """Dividend declarations with AGM and record dates (see get_dividend_declarations())."""
         key = f"dividend_declarations:{start}:{end}:{code or 'all'}"
-        if use_cache and (hit := self._get_cache(key)):
+        if use_cache and (hit := self._get_cache(key)) is not None:
             return hit
         data = get_dividend_declarations(start=start, end=end, code=code)
         self._set_cache(key, data, ttl=3600)
@@ -303,7 +303,7 @@ class BDShare:
         :param code: Optional trading code filter.
         """
         key = f"news:{news_type}:{code or 'all'}"
-        if use_cache and (hit := self._get_cache(key)):
+        if use_cache and (hit := self._get_cache(key)) is not None:
             return hit
         data = get_news(news_type=news_type, code=code)
         self._set_cache(key, data, ttl=300)
@@ -312,7 +312,7 @@ class BDShare:
     # -- Misc ----------------------------------------------------------------
 
     def clear_cache(self) -> None:
-        if self.cache_enabled and self._store:
+        if self.cache_enabled and self._store is not None:
             self._store.clear()
         clear_cache()
 
