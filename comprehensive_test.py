@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """
-Comprehensive Test Suite for BDShare v1.2.10 using pytest
+Comprehensive test suite for BDShare using pytest.
+
+Tests marked @live call DSE; set BDSHARE_SKIP_LIVE=1 to skip them.
 """
 
 import os
@@ -17,6 +19,10 @@ except ImportError:
     POLARS_AVAILABLE = False
 
 polars_required = pytest.mark.skipif(not POLARS_AVAILABLE, reason="polars not installed")
+# Tests that call DSE. Skipped with BDSHARE_SKIP_LIVE=1 (as in CI), since
+# their results depend on the site and on whether today is a trading day.
+live = pytest.mark.skipif(bool(os.environ.get("BDSHARE_SKIP_LIVE")),
+                          reason="live network tests disabled (BDSHARE_SKIP_LIVE)")
 
 
 # ---------------------------------------------------------------------------
@@ -41,6 +47,7 @@ def symbol():
 # Trading Data
 # ---------------------------------------------------------------------------
 
+@live
 class TestTradingData:
     """Tests for live and historical trading data functions."""
 
@@ -127,6 +134,7 @@ class TestTradingData:
 # News
 # ---------------------------------------------------------------------------
 
+@live
 class TestNews:
     """Tests for all news and announcement functions."""
 
@@ -179,16 +187,12 @@ class TestNews:
         result = bdshare.get_news(news_type=news_type)
         assert isinstance(result, pd.DataFrame)
 
-    def test_get_news_invalid_type(self):
-        """get_news() must raise ValueError for an unrecognised news_type."""
-        with pytest.raises(ValueError, match="Invalid news_type"):
-            bdshare.get_news(news_type="invalid")
-
 
 # ---------------------------------------------------------------------------
 # Market Data
 # ---------------------------------------------------------------------------
 
+@live
 class TestMarketData:
     """Tests for market summary, P/E, depth, and company data."""
 
@@ -260,7 +264,7 @@ class TestMarketData:
 
     def test_deprecated_get_company_inf(self, symbol):
         """get_company_inf() must still work but emit DeprecationWarning."""
-        with pytest.warns(DeprecationWarning, match="get_company_info"):
+        with pytest.warns(DeprecationWarning, match="get_company_inf is deprecated"):
             result = bdshare.get_company_inf(symbol)
         assert isinstance(result, list)
 
@@ -285,26 +289,31 @@ class TestBDShareClient:
         assert isinstance(bd.version, str)
         assert len(bd.version) > 0
 
+    @live
     def test_get_market_summary(self):
         with bdshare.BDShare() as bd:
             result = bd.get_market_summary()
             assert isinstance(result, pd.DataFrame)
 
+    @live
     def test_get_company_profile(self, symbol):
         with bdshare.BDShare() as bd:
             result = bd.get_company_profile(symbol)
             assert isinstance(result, list)
 
+    @live
     def test_get_latest_pe_ratios(self):
         with bdshare.BDShare() as bd:
             result = bd.get_latest_pe_ratios()
             assert isinstance(result, pd.DataFrame)
 
+    @live
     def test_get_top_movers(self):
         with bdshare.BDShare() as bd:
             result = bd.get_top_movers(limit=5)
             assert isinstance(result, pd.DataFrame)
 
+    @live
     def test_get_historical_data(self, dates, symbol):
         with bdshare.BDShare() as bd:
             result = bd.get_historical_data(symbol, dates["start"], dates["end"])
@@ -320,38 +329,45 @@ class TestBDShareClient:
             with pytest.raises(ValueError):
                 bd.get_historical_data(symbol, "2024-03-01", "2024-01-01")
 
+    @live
     def test_get_current_trades_all(self):
         with bdshare.BDShare() as bd:
             result = bd.get_current_trades()
             assert isinstance(result, pd.DataFrame)
             assert len(result) > 0
 
+    @live
     def test_get_current_trades_symbol(self, symbol):
         with bdshare.BDShare() as bd:
             result = bd.get_current_trades(symbol)
             assert isinstance(result, pd.DataFrame)
 
+    @live
     def test_get_dsex_index(self):
         with bdshare.BDShare() as bd:
             result = bd.get_dsex_index()
             assert isinstance(result, pd.DataFrame)
 
+    @live
     def test_get_trading_codes(self):
         with bdshare.BDShare() as bd:
             result = bd.get_trading_codes()
             assert isinstance(result, pd.DataFrame)
             assert "symbol" in result.columns
 
+    @live
     def test_get_news(self):
         with bdshare.BDShare() as bd:
             result = bd.get_news(news_type="all")
             assert isinstance(result, pd.DataFrame)
 
+    @live
     def test_get_news_today(self):
         with bdshare.BDShare() as bd:
             result = bd.get_news(news_type="today")
             assert isinstance(result, pd.DataFrame)
 
+    @live
     def test_cache_enabled(self):
         """Second call with use_cache=True must return the same object (cache hit)."""
         with bdshare.BDShare(cache_enabled=True) as bd:
@@ -363,6 +379,7 @@ class TestBDShareClient:
         bd = bdshare.BDShare(cache_enabled=False)
         assert bd._store is None
 
+    @live
     def test_clear_cache(self):
         bd = bdshare.BDShare(cache_enabled=True)
         bd.get_trading_codes(use_cache=True)
@@ -381,10 +398,16 @@ class TestBDShareClient:
 class TestErrorHandling:
     """bdshare.BDShareError must be the same class that internal functions raise."""
 
+    def test_get_news_invalid_type(self):
+        """get_news() must raise ValueError for an unrecognised news_type."""
+        with pytest.raises(ValueError, match="Invalid news_type"):
+            bdshare.get_news(news_type="invalid")
+
     def test_bdshare_error_is_the_helper_class(self):
         from bdshare.util.helper import BDShareError as HelperBDShareError
         assert bdshare.BDShareError is HelperBDShareError
 
+    @live
     def test_invalid_symbol_raises_public_bdshare_error(self):
         with pytest.raises(bdshare.BDShareError):
             bdshare.get_market_depth_data("INVALID_SYMBOL_XYZ_123")
@@ -398,19 +421,28 @@ class TestUtilities:
     """Tests for Store, Tickers, session, and token helpers."""
 
     def test_get_session(self):
-        session = bdshare.get_session()
-        assert session is not None
+        previous = bdshare.get_session()
+        bdshare.set_session("session-object")
+        try:
+            assert bdshare.get_session() == "session-object"
+        finally:
+            bdshare.set_session(previous)
 
     def test_set_session(self):
         bdshare.set_session("test")  # must not raise
 
     def test_get_token(self):
-        token = bdshare.get_token()
-        assert token is not None
+        previous = bdshare.get_token()
+        bdshare.set_token("api-token")
+        try:
+            assert bdshare.get_token() == "api-token"
+        finally:
+            bdshare.set_token(previous)
 
     def test_set_token(self):
         bdshare.set_token("test")   # must not raise
 
+    @live
     def test_store_save_and_cleanup(self, tmp_path):
         """Store.save() must write a readable CSV file."""
         df       = bdshare.get_current_trade_data()
@@ -434,6 +466,7 @@ class TestUtilities:
 # Polars Output
 # ---------------------------------------------------------------------------
 
+@live
 @polars_required
 class TestPolarsOutput:
     """Verify as_polars=True returns polars DataFrames across all modules."""

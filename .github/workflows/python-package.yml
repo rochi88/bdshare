@@ -1,5 +1,5 @@
-# This workflow will install Python dependencies, run tests and lint with a variety of Python versions
-# For more information see: https://docs.github.com/en/actions/automating-builds-and-tests/building-and-testing-python
+# Installs bdshare, lints, and runs the tests across the supported Python
+# versions. More: https://docs.github.com/en/actions/automating-builds-and-tests/building-and-testing-python
 
 name: Python Tests
 
@@ -8,26 +8,23 @@ on:
     branches: [ "main" ]
   pull_request:
     branches: [ "main" ]
+  # Run by hand to also run the live tests against DSE (job "live" below).
+  workflow_dispatch:
 
 jobs:
   build:
-
-    #runs-on: ubuntu-latest
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
-        python-version: ["pypy3.10", "3.9", "3.11", "3.12", "3.13"]
-        exclude:
-          - python-version: "3.11"
-            os: ubuntu-latest
-          - python-version: "3.12"
-            os: ubuntu-latest
-          - python-version: "3.9"
-            os: macos-latest
-          - python-version: "3.13"
-            os: macos-latest
+        include:
+          # 3.9 is the oldest version bdshare supports (python_requires).
+          # ubuntu-latest (26.04) has no 3.9 build in actions/setup-python,
+          # so it runs on 24.04.
+          - { os: ubuntu-24.04,  python-version: "3.9" }
+          - { os: ubuntu-latest, python-version: "3.13" }
+          - { os: macos-latest,  python-version: "3.11" }
+          - { os: macos-latest,  python-version: "3.12" }
 
     steps:
     - uses: actions/checkout@v4
@@ -38,15 +35,35 @@ jobs:
     - name: Install dependencies
       run: |
         python -m pip install --upgrade pip
-        python -m pip install flake8 pytest requests beautifulsoup4 html5lib pandas lxml
-        if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
+        # The package's own install_requires, so CI tests what users install.
+        python -m pip install . flake8 pytest
     - name: Lint with flake8
       run: |
         # stop the build if there are Python syntax errors or undefined names
         flake8 . --count --select=E9,F63,F7,F82 --show-source --statistics
         # exit-zero treats all errors as warnings. The GitHub editor is 127 chars wide
-        # flake8 . --count --exit-zero --max-complexity=10 --max-line-length=127 --statistics
         flake8 . --ignore=F401,E501 --count --exit-zero --max-complexity=10 --max-line-length=127 --statistics
     - name: Test with pytest
+      # Live tests call DSE; their results depend on the site and on whether
+      # today is a trading day, so they don't gate merges.
+      env:
+        BDSHARE_SKIP_LIVE: "1"
+      run: |
+        pytest
+
+  live:
+    # Manual only: Actions tab → Python Tests → Run workflow.
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/setup-python@v5
+      with:
+        python-version: "3.13"
+    - name: Install dependencies
+      run: |
+        python -m pip install --upgrade pip
+        python -m pip install . pytest
+    - name: Test with pytest, including live DSE tests
       run: |
         pytest

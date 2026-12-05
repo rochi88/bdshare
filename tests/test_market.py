@@ -4,6 +4,7 @@ Created on 2024-Dec-31
 @author: Raisul Islam
 Comprehensive tests for BDShare market data functions
 '''
+import os
 import unittest
 import datetime as dt
 import pandas as pd
@@ -24,6 +25,7 @@ def _shape(df) -> str:
     return f"({df.shape[0]} rows × {df.shape[1]} cols)"
 
 
+@unittest.skipIf(os.environ.get("BDSHARE_SKIP_LIVE"), "live network tests disabled")
 class TestMarketDataFunctions(unittest.TestCase):
 
     @classmethod

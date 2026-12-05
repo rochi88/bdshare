@@ -2,6 +2,7 @@
 '''
 Tests for bdshare.portfolio (position tracking and live P&L valuation).
 '''
+import os
 import unittest
 import pandas as pd
 
@@ -76,6 +77,7 @@ class TestPortfolioValuation(unittest.TestCase):
         self.assertEqual(summary["positions"], 0)
         self.assertEqual(summary["total_cost"], 0.0)
 
+    @unittest.skipIf(os.environ.get("BDSHARE_SKIP_LIVE"), "live network tests disabled")
     def test_valuation_known_symbols(self):
         pf = Portfolio()
         pf.add_position("GP", quantity=100, avg_cost=450.5)
@@ -86,6 +88,7 @@ class TestPortfolioValuation(unittest.TestCase):
             self.assertIn(col, df.columns)
         self.assertTrue(df["ltp"].notna().all())
 
+    @unittest.skipIf(os.environ.get("BDSHARE_SKIP_LIVE"), "live network tests disabled")
     def test_valuation_unknown_symbol_is_nan_not_error(self):
         pf = Portfolio()
         pf.add_position("NOT_A_REAL_SYMBOL_XYZ", quantity=10, avg_cost=1.0)
@@ -94,6 +97,7 @@ class TestPortfolioValuation(unittest.TestCase):
         self.assertTrue(pd.isna(df.iloc[0]["ltp"]))
         self.assertTrue(pd.isna(df.iloc[0]["market_value"]))
 
+    @unittest.skipIf(os.environ.get("BDSHARE_SKIP_LIVE"), "live network tests disabled")
     def test_summary_totals(self):
         pf = Portfolio()
         pf.add_position("GP", quantity=100, avg_cost=450.5)
