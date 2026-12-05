@@ -4,6 +4,7 @@ Created on 2021-May-28
 @author: Raisul Islam
 Comprehensive tests for BDShare news functions
 '''
+import os
 import unittest
 import pandas as pd
 from datetime import datetime, timedelta
@@ -219,6 +220,7 @@ class TestNewsFunctions(unittest.TestCase):
                 common_news = agm_news_set.intersection(company_news_set)
                 print(f"Common news items: {len(common_news)}")
 
+    @unittest.skipIf(os.environ.get("BDSHARE_SKIP_LIVE"), "live network tests disabled")
     def test_get_today_news(self):
         """Test get_today_news function returns today's DSE news (live feed)."""
         df = get_today_news()
@@ -236,6 +238,7 @@ class TestNewsFunctions(unittest.TestCase):
         print(f"Total news records for today: {len(df)}")
         print(df.head(5).to_string())
 
+    @unittest.skipIf(os.environ.get("BDSHARE_SKIP_LIVE"), "live network tests disabled")
     def test_get_news_archive_7days(self):
         """Test get_news_archive_7days function returns the last 7 days of DSE news (live feed)."""
         df = get_news_archive_7days()
@@ -255,6 +258,7 @@ class TestNewsFunctions(unittest.TestCase):
 
         print(f"Total news records in 7-day archive: {len(df)}")
 
+    @unittest.skipIf(os.environ.get("BDSHARE_SKIP_LIVE"), "live network tests disabled")
     def test_get_news_dispatcher_today_and_archive7d(self):
         """Test the get_news() dispatcher for the 'today' and 'archive7d' news types."""
         today_df = get_news(news_type='today')

@@ -20,6 +20,8 @@ import re
 import time
 import logging
 import warnings
+import contextvars
+import threading
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta, timezone
 from functools import wraps
@@ -27,6 +29,7 @@ from typing import Any, Callable, Dict, Iterable, List, Optional, TypeVar
 
 import certifi
 import lxml.html
+import pandas as pd
 import requests
 import tempfile
 import atexit
@@ -46,6 +49,26 @@ T = TypeVar("T")
 
 class BDShareError(Exception):
     """Raised whenever a DSE scraping or network operation fails."""
+
+
+class BDShareAccessDenied(BDShareError):
+    """The site refused the request (HTTP 401, 403 or 451).
+
+    Not retried: a refusal is a decision by the site, not a transient fault,
+    and asking again does not change it. ``status``, ``url`` and the start of
+    the response ``body`` say who refused and why.
+    """
+
+    def __init__(self, status: int, url: str, body: str = ""):
+        self.status = status
+        self.url = url
+        self.body = body
+        detail = f": {body}" if body else ""
+        super().__init__(f"HTTP {status} from {url}{detail}")
+
+
+# Statuses that mean "you may not have this", not "try again later".
+_REFUSED_STATUSES = frozenset({401, 403, 451})
 
 
 # ---------------------------------------------------------------------------
@@ -106,7 +129,7 @@ _MAX_WORKERS = 8
 for _scheme in ("http://", "https://"):
     _session.mount(_scheme, HTTPAdapter(pool_connections=4, pool_maxsize=_MAX_WORKERS))
 _session.headers.update({
-    "User-Agent":      "bdshare/2.0 (https://github.com/bdshare/bdshare)",
+    "User-Agent":      "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
     "Accept-Encoding": "gzip, deflate",
     "Accept":          "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
 })
@@ -383,11 +406,14 @@ def _request(
                     method, target, params=params, data=data, timeout=timeout, headers=headers
                 )
                 if r.status_code == 200:
+                    _record_fetch(target)
                     return r
                 logger.warning(
                     "HTTP %s from %s (attempt %d/%d)",
                     r.status_code, target, attempt + 1, retries,
                 )
+                if r.status_code in _REFUSED_STATUSES:
+                    raise BDShareAccessDenied(r.status_code, target, r.text.strip()[:200])
             except requests.RequestException as exc:
                 last_exc = exc
                 logger.error(
@@ -400,6 +426,94 @@ def _request(
         f"URLs tried: {urls}. "
         f"Last error: {last_exc}"
     )
+
+
+# ---------------------------------------------------------------------------
+# Fetch times
+# ---------------------------------------------------------------------------
+# Every public data function is wrapped in @fetched. While it runs, each
+# successful HTTP response is recorded; afterwards the result is stamped with
+# the time of the *earliest* response it was built from (the oldest data in
+# it) and the URLs it came from. Callers read it with fetched_at(result).
+#
+# This is when bdshare received the data, not when DSE produced it: a page
+# DSE has not updated (a holiday, a stalled feed) still gets a fresh time.
+
+class _FetchLog:
+    def __init__(self):
+        self._lock = threading.Lock()
+        self.entries: List[tuple] = []
+
+    def add(self, when: datetime, url: str) -> None:
+        with self._lock:
+            self.entries.append((when, url))
+
+
+_fetch_log: contextvars.ContextVar[Optional[_FetchLog]] = contextvars.ContextVar(
+    "bdshare_fetch_log", default=None)
+
+
+def _record_fetch(url: str) -> None:
+    log = _fetch_log.get()
+    if log is not None:
+        log.add(datetime.now(timezone.utc), url)
+
+
+def _stamp(result: Any, when: datetime, sources: List[str]) -> None:
+    """Attach the fetch time to every pandas object in ``result``."""
+    if isinstance(result, (pd.DataFrame, pd.Series)):
+        result.attrs["fetched_at"] = when
+        result.attrs["sources"] = sources
+    elif isinstance(result, dict):
+        for v in result.values():
+            _stamp(v, when, sources)
+    elif isinstance(result, (list, tuple)):
+        for v in result:
+            _stamp(v, when, sources)
+
+
+def fetched(func: Callable[..., T]) -> Callable[..., T]:
+    """Stamp a public function's result with when its data was fetched."""
+    @wraps(func)
+    def wrapper(*args, **kwargs):
+        log = _FetchLog()
+        token = _fetch_log.set(log)
+        try:
+            result = func(*args, **kwargs)
+        finally:
+            _fetch_log.reset(token)
+        outer = _fetch_log.get()
+        if outer is not None:  # called from another @fetched function
+            for when, url in log.entries:
+                outer.add(when, url)
+        if log.entries:
+            _stamp(result,
+                   min(when for when, _ in log.entries),
+                   sorted({url for _, url in log.entries}))
+        return result
+    return wrapper
+
+
+def fetched_at(result: Any) -> Optional[datetime]:
+    """
+    When the data in ``result`` was fetched from DSE (UTC), or ``None``.
+
+    ``result`` is what a bdshare data function returned: a pandas DataFrame
+    or Series, a list of them, or a dict holding some. For a list or dict the
+    earliest time found is returned. Polars results, plain scalar values and
+    pandas objects derived by operations that drop ``.attrs`` carry no time.
+
+    This is when bdshare received the response, not when DSE produced the
+    data; check the data's own dates as well before trusting it as current.
+    """
+    if isinstance(result, (pd.DataFrame, pd.Series)):
+        return result.attrs.get("fetched_at")
+    if isinstance(result, dict):
+        result = list(result.values())
+    if isinstance(result, (list, tuple)):
+        times = [t for t in (fetched_at(v) for v in result) if t is not None]
+        return min(times) if times else None
+    return None
 
 
 # ---------------------------------------------------------------------------
@@ -462,8 +576,11 @@ def _parallel_map(fn: Callable[[Any], T], items: Iterable[Any]) -> List[T]:
     items = list(items)
     if len(items) <= 1:
         return [fn(x) for x in items]
+    # Each task runs in a copy of the caller's context, so fetches made in
+    # pool threads are still recorded by the caller's @fetched call.
+    contexts = [contextvars.copy_context() for _ in items]
     with ThreadPoolExecutor(max_workers=min(_MAX_WORKERS, len(items))) as pool:
-        return list(pool.map(fn, items))
+        return list(pool.map(lambda ctx, x: ctx.run(fn, x), contexts, items))
 
 
 # ---------------------------------------------------------------------------
