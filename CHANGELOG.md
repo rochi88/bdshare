@@ -8,6 +8,8 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ---
 ## [Unreleased]
 
+## [1.3.1] - 2026-12-05
+
 ### Fixed
 - The `BDShare` client's response cache never stored anything: an empty cache counted as false, so every `use_cache=True` call fetched again. Results are now cached, and a cached pandas result is returned without the `ValueError` its truth value would have raised.
 
